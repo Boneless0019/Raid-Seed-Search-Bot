@@ -1,2 +1,4 @@
 discord.py>=2.4,<3
 python-dotenv>=1.0
+# For seeds kept in a storage bucket (Railway Storage Buckets, Cloudflare R2, AWS S3...)
+boto3>=1.34

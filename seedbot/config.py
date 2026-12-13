@@ -36,6 +36,16 @@ def _int(name: str) -> Optional[int]:
         raise SystemExit(f"{name} must be a number (a Discord server ID), got {value!r}.")
 
 
+def _count(name: str) -> int:
+    value = os.getenv(name, "").strip()
+    if not value:
+        return 0
+    try:
+        return max(0, int(value))
+    except ValueError:
+        raise SystemExit(f"{name} must be a whole number, got {value!r}.")
+
+
 @dataclass
 class Settings:
     token: str = ""
@@ -48,6 +58,8 @@ class Settings:
     github_url: str = "https://github.com/Boneless0019/Raid-Seed-Search-Bot"
     dev_guild_id: Optional[int] = None
     sync_commands: bool = True
+    max_seeds_per_combo: int = 0
+    cache_mb: int = 256
     legacy_data_dir: Path = field(default=BASE_DIR)
 
     @classmethod
@@ -72,4 +84,6 @@ class Settings:
             ).strip(),
             dev_guild_id=_int("DEV_GUILD_ID"),
             sync_commands=_flag("SYNC_COMMANDS", True),
+            max_seeds_per_combo=_count("MAX_SEEDS_PER_COMBO"),
+            cache_mb=_count("SEED_CACHE_MB") or 256,
         )

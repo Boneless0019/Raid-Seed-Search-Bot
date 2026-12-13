@@ -71,7 +71,12 @@ New slash commands can take up to an hour to show up everywhere. To see them ins
 | `COMMAND_PREFIX` | `!` | Prefix for the old-style commands. |
 | `ENABLE_PREFIX_COMMANDS` | `true` | Set to `false` for slash commands only (then the Message Content intent isn't needed). |
 | `RAID_BOT_PREFIX` | `$` | Prefix of the raid bot that runs the `ra` command. |
-| `DATA_DIR` | `data` | Folder with the seed lists. |
+| `DATA_DIR` | `data` | Folder with seed files, when you don't use a bucket. |
+| `MAX_SEEDS_PER_COMBO` | `0` | Keep at most this many seeds per Pokémon + Tera type + shiny + star level in each file. `0` keeps them all. |
+| `BUCKET`, `ACCESS_KEY_ID`, `SECRET_ACCESS_KEY`, `REGION`, `ENDPOINT` | *(empty)* | A storage bucket holding the seed pack (see [Big seed lists](#big-seed-lists-storage-bucket)). Any S3-compatible bucket works. |
+| `SEED_BUCKET_PREFIX` | `seed-pack` | Folder inside the bucket. |
+| `SEED_BUCKET_PATH_STYLE` | `false` | Set to `true` if your bucket needs path-style URLs. |
+| `SEED_CACHE_MB` | `256` | Most disk space the bot uses for pieces it downloaded from the bucket. |
 | `IMAGES_DIR` | `images` | Optional folder with your own Pokémon pictures. |
 | `SPRITE_URL_TEMPLATE` | Pokémon HOME sprites from pokemondb.net | Picture used when there's no local image. Leave empty for no picture. |
 | `GITHUB_URL` | this repo | Link shown in `/info`. |
@@ -80,23 +85,51 @@ New slash commands can take up to an hour to show up everywhere. To see them ins
 
 ## Adding seed data
 
-The bot searches seed lists you provide; none are included in this repo. Put one JSON file per game and map in the `data` folder:
+The bot searches seed lists you provide; none are included in this repo. It reads the RaidCrawler-style export (one file per game, map and star level):
 
+```json
+{
+  "meta": {"game": "Scarlet", "map_name": "Paldea", "stars": 5, "stage": 3},
+  "seeds": [
+    {"species": "Gholdengo", "shiny": "Yes", "tera_type": "Steel", "seed": "1A2B3C4D",
+     "hp": 31, "atk": 0, "def": 31, "spa": 31, "spd": 31, "spe": 31,
+     "nature": "Modest", "ability": "Good as Gold", "gender": "Genderless",
+     "rewards": [{"count": 2, "item_id": 645, "name": "Ability Capsule"}]}
+  ]
+}
 ```
-data/
-├── Scarlet/
-│   ├── paldea.json
-│   ├── kitakami.json
-│   └── blueberry.json
-└── Violet/
-    ├── paldea.json
-    ├── kitakami.json
-    └── blueberry.json
-```
 
-You don't need all six. Maps without a file just say "no seed list yet". Files from the old layout (`Scarlet/` and `Violet/` folders next to `bot.py`) still work. The bot re-reads a file when it changes, so you can update lists without restarting.
+The bot never loads a whole file into memory. It reads each file once, front to back, and packs the seeds into small sorted pieces ("chunks", about 40,000 seeds each) with a small catalog that says which chunk holds which Pokémon, Tera type, shiny and reward. A search opens only the chunks it needs, so memory stays around 30 MB however many seeds you have.
 
-Each file is a list of raids:
+### Small lists: a folder
+
+For lists like mints, bottle caps or herba seeds, put the `.json` files, or the `.zip` files they came in, anywhere inside the `data` folder (sub-folders are fine). Game, map and stars come from each file's `meta`, and the folder or zip name becomes the category you can pick in `/search` (for example `mints` or `bottle caps`).
+
+The bot builds its pack in `data/.pack` when it starts and checks for changed files every 10 minutes, so you can add lists without restarting.
+
+### Big seed lists: storage bucket
+
+Lists like a full shiny export (tens of GB unzipped) don't fit on a small host's disk. Keep them in a storage bucket instead, such as a [Railway Storage Bucket](https://docs.railway.com/storage-buckets), Cloudflare R2 or AWS S3:
+
+1. Make a bucket and put its five settings (`BUCKET`, `ACCESS_KEY_ID`, `SECRET_ACCESS_KEY`, `REGION`, `ENDPOINT`) in `.env`. On Railway, reference the bucket's variables from the bot's service.
+2. Fill the bucket with the import tool. Give it zips, `.json` files, folders, or share links/file ids of zips on Google Drive (shared as "Anyone with the link"):
+
+   ```bash
+   python tools/import_seeds.py "https://drive.google.com/file/d/<file id>/view" mints.zip "bottle caps.zip"
+   ```
+
+   It downloads and unzips as it goes, so it never stores the whole zip or the unzipped files. It needs about 100 MB of RAM and 100 MB of disk. Run it again any time: files that haven't changed are skipped, and only changed chunks are uploaded. If a download breaks halfway, the bucket keeps the previous copy of that file.
+3. Start the bot with the same bucket settings. It downloads only the chunks a search needs and keeps at most `SEED_CACHE_MB` of them on disk.
+
+On Railway, you can run the importer as a one-off from the bot's service (for example a second service with the start command `python tools/import_seeds.py` and the links in `SEED_SOURCES`), then remove it. About 15 million seeds pack to roughly 1.6 GB.
+
+To test without a bucket, write the pack to a folder: `python tools/import_seeds.py --out my-pack mints.zip`.
+
+### Older lists
+
+Flat lists from earlier versions still work: a JSON list of raids in `data/Scarlet/paldea.json` and so on (the file path gives the game and map), or the old `Scarlet/` and `Violet/` folders next to `bot.py`.
+
+Each older file is a list of raids:
 
 ```json
 [
@@ -139,7 +172,7 @@ Column names are matched loosely (`Species` works for `Pokemon`, `Shiny` for `Is
 python tools/check_data.py
 ```
 
-This lists every game and map, how many raids and shinies each file has, and anything the bot can't read.
+This reads the `data` folder, lists every game and map, how many raids and shinies each has, checks every filter, and shows anything the bot can't read.
 
 ## Optional extras
 
@@ -159,9 +192,12 @@ Code layout:
 - `seedbot/bot.py`: commands, startup and error handling
 - `seedbot/views.py`: the menus (dropdowns, buttons, pop-up forms)
 - `seedbot/embeds.py`: how results look
-- `seedbot/data.py`: reading and searching seed files
+- `seedbot/data.py`: reading seed files (streamed, never loaded whole)
+- `seedbot/sources.py`: folders, zips and Google Drive downloads, read front to back
+- `seedbot/pack.py`: building the chunked seed pack and searching it, on disk or in a bucket
 - `seedbot/raid.py`: building the raid request command
 - `tools/check_data.py`: checking and converting seed files
+- `tools/import_seeds.py`: filling a bucket (or folder) with the seed pack
 
 ## License
 
