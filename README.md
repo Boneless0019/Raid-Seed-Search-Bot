@@ -1,129 +1,168 @@
 # Rotom's Seed Search Bot
 
-Welcome to Rotom's Seed Search Bot! This bot helps you search for Pokémon seeds across different maps in the Scarlet and Violet games.
+A Discord bot that finds **Tera Raid seeds** for **Pokémon Scarlet & Violet** across Paldea, Kitakami and Blueberry Academy, and gives you a ready-to-paste raid request command for your SysBot raid bot.
 
-## Features
+Everything happens in private menus with dropdowns and buttons, so nobody has to remember command arguments.
 
-- **Search Seeds by Pokémon Name**: Find specific Pokémon seeds by specifying the game, map, and Pokémon name.
-- **Browse Seeds by Rewards**: Search for Pokémon seeds based on the rewards they provide.
-- **Random Shiny Search**: Get a random shiny Pokémon seed from the specified game and map.
+## Commands
 
-## How-To
+| Slash command | Old-style command | What it does |
+| --- | --- | --- |
+| `/search` | `!search` | Pick a game and map, type a Pokémon, filter by Tera Type and shiny, then browse the matching raids. |
+| `/rewards` | `!rewards` | Pick a reward and browse every raid that gives it. |
+| `/randomshiny` | `!randomshiny` | Get a random shiny raid. Reroll as many times as you like. |
+| `/info` | `!info` | What the bot does, how many raids are loaded, and a link to this repo. |
+| `/invite` | `!invite` | A link to add the bot to another server. |
+| `/help` | `!help` | The command list. |
 
-There are multiple commands you can use to search for seeds:
+- **Slash commands** open the menu right in the channel, visible only to you.
+- **`!` commands** send the menu to your DMs (you need DMs from server members turned on).
+- On every raid there's a **Raid command** button that gives you something like `$ra 1A2B3C4D 5 5` (seed, difficulty, story progress) to paste into your raid bot's channel.
 
-### `!rewards`
-The bot will DM you asking for the game, map, and "Reward" type, then display a browsable embed for you to look through the matching seeds.
+## Setup
 
-### `!search`
-The bot will DM you asking for the game, map, and Pokémon name, then display a browsable embed for you to look through the matching seeds.
+### 1. What you need
 
-### `!randomshiny`
-The bot will DM you asking for the game and map, then display a random shiny Pokémon seed.
+- **Python 3.9 or newer** ([python.org](https://www.python.org/downloads/))
+- A **Discord bot** from the [Discord Developer Portal](https://discord.com/developers/applications)
+- **Seed lists** for the maps you want (see [Adding seed data](#adding-seed-data))
 
-### `!invite`
-Provides an invite link to add the bot to another server.
+### 2. Create the bot in Discord
 
-### `!info`
-Provides information about what the bot does and a link to the GitHub repository.
+1. In the Developer Portal, click **New Application** and give it a name.
+2. Open the **Bot** tab and click **Reset Token**. Copy the token; you'll need it in step 4.
+3. Still on the **Bot** tab, turn on **Message Content Intent** (only needed for the `!` commands; see the settings below to switch them off).
 
-## Installation
+### 3. Download and install
 
-### Prerequisites
+```bash
+git clone https://github.com/Boneless0019/Raid-Seed-Search-Bot.git
+cd Raid-Seed-Search-Bot
+python -m venv venv
+source venv/bin/activate        # Windows: venv\Scripts\activate
+pip install -r requirements.txt
+```
 
-- Python 3.8 or higher
-- Discord Bot Token
+### 4. Add your settings
 
-### Step-by-Step Guide
+Copy `.env.example` to a new file called `.env`, open it, and paste your token:
 
-1. **Clone the repository:**
-    ```bash
-    git clone https://github.com/your-repo-url.git
-    ```
+```env
+DISCORD_TOKEN=paste_your_token_here
+```
 
-2. **Navigate to the project directory:**
-    ```bash
-    cd your-repo-url
-    ```
+Never share `.env` or upload it to GitHub (it's already in `.gitignore`).
 
-3. **Create and activate a virtual environment:**
-    ```bash
-    python -m venv venv
-    source venv/bin/activate   # On Windows, use `venv\Scripts\activate`
-    ```
+### 5. Start it
 
-4. **Install the required dependencies:**
-    ```bash
-    pip install -r requirements.txt
-    ```
+```bash
+python bot.py
+```
 
-5. **Create a `.env` file in the project directory and add your bot token:**
-    ```env
-    DISCORD_TOKEN=your_discord_token
-    ```
+The console shows which seed lists it found. Then use `/invite` (or the Developer Portal's OAuth2 URL generator with the `bot` and `applications.commands` scopes) to add it to your server.
 
-6. **Create the JSON files for raid seeds:**
+New slash commands can take up to an hour to show up everywhere. To see them instantly while testing, put your server's ID in `DEV_GUILD_ID` in `.env`.
 
-    The bot requires JSON files for each map (Paldea, Kitakami, Blueberry) with the raid seed information. Each JSON file should be structured as follows:
+## Settings (`.env`)
 
-    ```json
-    [
-        {
-            "Pokemon": "Pikachu",
-            "Tera": "Electric",
-            "IsShiny": "yes",
-            "HP": 35,
-            "Atk": 55,
-            "Def": 40,
-            "SpA": 50,
-            "SpD": 50,
-            "Spe": 90,
-            "Ability": "Static",
-            "Nature": "Jolly",
-            "Gender": "Male",
-            "Height": "0.4 m",
-            "Weight": "6.0 kg",
-            "Scale": "1.0",
-            "Seed": "12345678",
-            "Rewards": "Thunder Stone",
-            "Difficulty": "3 Stars"
-        },
-        ...
-    ]
-    ```
+| Setting | Default | What it's for |
+| --- | --- | --- |
+| `DISCORD_TOKEN` | *(required)* | Your bot token. |
+| `COMMAND_PREFIX` | `!` | Prefix for the old-style commands. |
+| `ENABLE_PREFIX_COMMANDS` | `true` | Set to `false` for slash commands only (then the Message Content intent isn't needed). |
+| `RAID_BOT_PREFIX` | `$` | Prefix of the raid bot that runs the `ra` command. |
+| `DATA_DIR` | `data` | Folder with the seed lists. |
+| `IMAGES_DIR` | `images` | Optional folder with your own Pokémon pictures. |
+| `SPRITE_URL_TEMPLATE` | Pokémon HOME sprites from pokemondb.net | Picture used when there's no local image. Leave empty for no picture. |
+| `GITHUB_URL` | this repo | Link shown in `/info`. |
+| `DEV_GUILD_ID` | *(empty)* | A test server ID, so slash commands update there instantly. |
+| `SYNC_COMMANDS` | `true` | Register slash commands with Discord when the bot starts. |
 
-    Create directories for each game (`Scarlet` and `Violet`) and place the corresponding JSON files in those directories. For example:
+## Adding seed data
 
-    ```
-    Scarlet/
+The bot searches seed lists you provide; none are included in this repo. Put one JSON file per game and map in the `data` folder:
+
+```
+data/
+├── Scarlet/
+│   ├── paldea.json
+│   ├── kitakami.json
+│   └── blueberry.json
+└── Violet/
     ├── paldea.json
     ├── kitakami.json
     └── blueberry.json
-    Violet/
-    ├── paldea.json
-    ├── kitakami.json
-    └── blueberry.json
-    ```
+```
 
-    Each JSON file should contain an array of Pokémon objects with the attributes shown above.
+You don't need all six. Maps without a file just say "no seed list yet". Files from the old layout (`Scarlet/` and `Violet/` folders next to `bot.py`) still work. The bot re-reads a file when it changes, so you can update lists without restarting.
 
-7. **Run the bot:**
-    ```bash
-    python bot.py
-    ```
+Each file is a list of raids:
 
-## Usage
+```json
+[
+  {
+    "Pokemon": "Pikachu",
+    "Seed": "1A2B3C4D",
+    "Difficulty": "5 Stars",
+    "Tera": "Electric",
+    "IsShiny": "Yes",
+    "Rewards": "Ability Patch",
+    "HP": 31, "Atk": 31, "Def": 31, "SpA": 31, "SpD": 31, "Spe": 31,
+    "Ability": "Static",
+    "Nature": "Jolly",
+    "Gender": "Male",
+    "Height": "0.4 m",
+    "Weight": "6.0 kg",
+    "Scale": "128",
+    "StoryProgress": 5
+  }
+]
+```
 
-Invite the bot to your server using the invite link provided by the `!invite` command. Once the bot is in your server, you can use the commands listed above to search for Pokémon seeds.
+- **Required:** `Pokemon` and `Seed`.
+- **Needed for the raid command:** `Difficulty` with a number from 1 to 7 (`5`, `5 Stars` and `5★` all work).
+- **Optional:** everything else. `IsShiny` accepts `Yes`/`No` or `true`/`false`. `StoryProgress` (3 to 6) is used for the raid command when it fits the difficulty; otherwise the bot picks one the raid bot will accept.
 
-## Contributing
+### From a spreadsheet
 
-Contributions are welcome! Please submit a pull request or open an issue to discuss your ideas.
+If your seeds are in Excel or Google Sheets, save them as CSV with a header row and convert:
+
+```bash
+python tools/check_data.py convert my_seeds.csv data/Scarlet/paldea.json
+```
+
+Column names are matched loosely (`Species` works for `Pokemon`, `Shiny` for `IsShiny`, `Stars` for `Difficulty`).
+
+### Check your files
+
+```bash
+python tools/check_data.py
+```
+
+This lists every game and map, how many raids and shinies each file has, and anything the bot can't read.
+
+## Optional extras
+
+- **Your own pictures:** put PNGs in `images/shiny/` and `images/regular/`, named like `pikachu.png` or `iron_valiant.png` (lowercase, spaces become `_`). They're used instead of the online sprites.
+- **Tera Type emojis:** copy `tera_emojis.example.json` to `tera_emojis.json` and fill in your server's emoji codes (type `\:emojiname:` in Discord to get one).
+
+## For developers
+
+```bash
+pip install -r requirements-dev.txt
+pytest
+```
+
+Code layout:
+
+- `bot.py`: starts the bot
+- `seedbot/bot.py`: commands, startup and error handling
+- `seedbot/views.py`: the menus (dropdowns, buttons, pop-up forms)
+- `seedbot/embeds.py`: how results look
+- `seedbot/data.py`: reading and searching seed files
+- `seedbot/raid.py`: building the raid request command
+- `tools/check_data.py`: checking and converting seed files
 
 ## License
 
-This project is licensed under the MIT License. See the [LICENSE](LICENSE) file for details.
-
-## GitHub Repository
-
-[Source Code](https://github.com/Boneless0019/Raid-Seed-Search-Bot)
+MIT. See [LICENSE](LICENSE).
