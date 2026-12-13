@@ -1,6 +1,13 @@
 # Secrets
 .env
 
+# Seed data and what the bot builds from it (never commit these)
+data/
+seed-import/
+.pack/
+.work/
+.cache/
+
 # Python
 __pycache__/
 *.py[cod]

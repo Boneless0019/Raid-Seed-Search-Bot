@@ -1,5 +1,8 @@
 """Builds the raid request command for SysBot raid bots (SVRaidBot and forks).
 
+Story progress comes from the seed file when it has one (the "stage" in a raid
+tool's export, where stage 4 means 6★ unlocked, i.e. story progress 6).
+
 Those bots take ``ra <seed> <difficulty 1-7> <story progress 3-6>`` and refuse
 combinations the game can't produce:
 
@@ -31,7 +34,7 @@ def pick_story_progress(seed: RaidSeed) -> Optional[int]:
     if seed.story_progress is not None and is_compatible(level, seed.story_progress):
         return seed.story_progress
     # Same starting choice the original bot made...
-    preferred = 3 if seed.rewards.strip().lower() in LOW_STAR_REWARDS else 5
+    preferred = 3 if seed.rewards_text.strip().lower() in LOW_STAR_REWARDS else 5
     if is_compatible(level, preferred):
         return preferred
     # ...but never send a combination the raid bot will reject.

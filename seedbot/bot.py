@@ -2,16 +2,17 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import Optional
 
 import discord
 from discord import app_commands
-from discord.ext import commands
+from discord.ext import commands, tasks
 
 from . import __version__, embeds, views
 from .config import BASE_DIR, Settings
-from .data import SeedStore
+from .pack import PackStore, bucket_from_env
 
 log = logging.getLogger(__name__)
 
@@ -29,7 +30,7 @@ INVITE_PERMISSIONS = discord.Permissions(
 
 COMMANDS = [
     ("search", "Find raid seeds for a Pokémon. You pick the game and map, type the Pokémon, and filter by Tera Type and shiny."),
-    ("rewards", "Pick a reward and browse every raid that gives it."),
+    ("rewards", "Pick a reward list (mints, Bottle Caps, Herba Mystica…) and the item you want; raids that drop the most come first."),
     ("randomshiny", "Get a random shiny raid. Reroll as many times as you like."),
     ("info", "What this bot does and where the code lives."),
     ("invite", "A link to add the bot to another server."),
@@ -49,12 +50,19 @@ class SeedBot(commands.Bot):
         )
         super().__init__(command_prefix=prefix, intents=intents, help_command=None)
         self.settings = settings
-        self.store = SeedStore(settings.data_dir, legacy_dir=settings.legacy_data_dir)
+        self.store = PackStore(
+            settings.data_dir,
+            legacy_dir=settings.legacy_data_dir,
+            bucket=bucket_from_env(),
+            cache_bytes=settings.cache_mb << 20,
+            max_per_combo=settings.max_seeds_per_combo,
+        )
         self.images = embeds.Images(settings.images_dir, settings.sprite_url_template)
         self.tera_emojis = embeds.load_tera_emojis(BASE_DIR / "tera_emojis.json")
 
     async def setup_hook(self) -> None:
         await self.add_cog(SeedCommands(self))
+        self.watch_seed_files.start()
         self.tree.on_error = self.on_app_command_error
         if not self.settings.sync_commands:
             return
@@ -67,17 +75,36 @@ class SeedBot(commands.Bot):
             synced = await self.tree.sync()
             log.info("Synced %d slash commands (new servers can take up to an hour to see them)", len(synced))
 
+    @tasks.loop(minutes=10)
+    async def watch_seed_files(self) -> None:
+        """Pick up new seeds in the background (a new pack in the bucket, or new files in the data folder)."""
+        try:
+            changed = await asyncio.to_thread(self.store.refresh)
+        except Exception:
+            log.exception("Couldn't update the seeds")
+            return
+        if changed or self.watch_seed_files.current_loop == 0:
+            self.log_summary()
+
+    def log_summary(self) -> None:
+        summary = self.store.summary()
+        for game, maps in summary.items():
+            log.info("%s raids -> %s", game, ", ".join(f"{m}: {c:,}" for m, c in maps.items()))
+        size = self.store.size_on_disk()
+        log.info("Seeds from %s; %.1f MB on this bot's disk", self.store.describe(), size / 1e6)
+        for report in self.store.files():
+            if report.error:
+                log.error("Couldn't read %s: %s", report.key, report.error)
+        if not any(c for maps in summary.values() for c in maps.values()):
+            if self.store.bucket is not None:
+                log.warning("No seed pack in %s yet. Run tools/import_seeds.py (see README).", self.store.describe())
+            else:
+                log.warning("No seed files found. Put them (or their .zip files) in %s (see README).",
+                            self.settings.data_dir)
+
     async def on_ready(self) -> None:
         assert self.user is not None
         log.info("Logged in as %s (ID %s) in %d server(s)", self.user, self.user.id, len(self.guilds))
-        summary = self.store.summary()
-        for game, maps in summary.items():
-            parts = [f"{m}: {c if c is not None else 'missing'}" for m, c in maps.items()]
-            log.info("%s seed lists -> %s", game, ", ".join(parts))
-        if not any(c for maps in summary.values() for c in maps.values()):
-            log.warning(
-                "No seed files found. Put them in %s/<Game>/<map>.json (see README).", self.settings.data_dir
-            )
         await self.change_presence(activity=discord.Game(name="/search for raid seeds"))
 
     async def on_command_error(self, ctx: commands.Context, error: commands.CommandError) -> None:
@@ -148,8 +175,9 @@ class SeedCommands(commands.Cog, name="Seed Search"):
         summary = self.bot.store.summary()
         lines = []
         for game, maps in summary.items():
-            counts = [f"{m} {c}" if c is not None else f"{m} —" for m, c in maps.items()]
-            lines.append(f"**{game}:** " + " · ".join(counts))
+            lines.append(f"**{game}:** " + " · ".join(f"{m} {c:,}" if c else f"{m} —" for m, c in maps.items()))
+        if self.bot.store.building:
+            lines.append("_Still reading some seed files…_")
         embed.add_field(name="Raids loaded", value="\n".join(lines), inline=False)
         if self.bot.settings.github_url:
             embed.add_field(name="Source code", value=f"[GitHub]({self.bot.settings.github_url})", inline=True)

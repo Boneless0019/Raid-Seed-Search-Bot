@@ -107,8 +107,9 @@ def seed_embed(
     shiny = "✨ " if seed.shiny else ""
     embed = discord.Embed(
         title=f"{shiny}{seed.pokemon}",
-        description=f"**{game}** · {map_name}"
-        + (f" · {seed.difficulty}" if seed.difficulty else ""),
+        description=f"**{game or seed.game}** · {map_name or seed.map_name}"
+        + (f" · {seed.difficulty}" if seed.difficulty else "")
+        + (f" · {seed.category.title()}" if seed.category else ""),
         color=TERA_COLORS.get(seed.tera, BRAND.value),
     )
     if thumbnail_url:
@@ -131,7 +132,8 @@ def seed_embed(
             name="Size", value=clip("\n".join(f"{k}: **{v}**" for k, v in seed.body.items())), inline=True
         )
     if seed.rewards:
-        embed.add_field(name="Rewards", value=clip(seed.rewards), inline=False)
+        rewards = " · ".join(f"{name} ×{count}" for name, count in seed.rewards)
+        embed.add_field(name="Rewards", value=clip(rewards), inline=False)
     if command:
         embed.add_field(name="Raid request command", value=f"```{command}```", inline=False)
 
