@@ -83,6 +83,21 @@ New slash commands can take up to an hour to show up everywhere. To see them ins
 | `DEV_GUILD_ID` | *(empty)* | A test server ID, so slash commands update there instantly. |
 | `SYNC_COMMANDS` | `true` | Register slash commands with Discord when the bot starts. |
 
+## Seed data
+
+The seed lists aren't stored in this repo. They're in this Google Drive folder:
+https://drive.google.com/drive/mobile/folders/1USRwX_Dwf6cB5_-CGw7C_JoLqdAC6nDw?usp=sharing
+
+It holds four zips: **mints**, **bottle caps**, **herba seeds** and **shiny seeds** (the shiny one is about 1.7 GB, and 49 GB unzipped).
+
+To load them, open the folder, copy each zip's link (right-click, Share, Copy link) and give the links to the import tool:
+
+```bash
+python tools/import_seeds.py "<mints link>" "<bottle caps link>" "<herba seeds link>" "<shiny seeds link>"
+```
+
+It fills your storage bucket (see [Big seed lists](#big-seed-lists-storage-bucket)), or a folder with `--out my-pack`. For just the small lists, you can also download those zips into the `data` folder.
+
 ## Adding seed data
 
 The bot searches seed lists you provide; none are included in this repo. It reads the RaidCrawler-style export (one file per game, map and star level):
